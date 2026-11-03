@@ -42,7 +42,7 @@ func installUpdate() {
 }
 
 func proposeUpdate() {
-	if markerfile.DebounceIsActive(dataDir, ".tagcheckdebounce", time.Hour*24) {
+	if AppVersion == "dev" || markerfile.DebounceIsActive(dataDir, ".tagcheckdebounce", time.Hour*24) {
 		return
 	}
 	latestVersion, err := ghutil.GetLatestTag(gitRepo)

@@ -40,11 +40,11 @@ var (
 )
 
 type orderedKeybinds struct {
-	runeKeybinds, primaryKeybinds, secondaryKeybinds, passthroughKeybinds []Keybind
+	runeKeybinds, primaryKeybinds, secondaryKeybinds, hiddenKeybinds []Keybind
 }
 
 func (kg orderedKeybinds) getAll() []Keybind {
-	return slices.Concat(kg.runeKeybinds, kg.primaryKeybinds, kg.secondaryKeybinds, kg.passthroughKeybinds)
+	return slices.Concat(kg.runeKeybinds, kg.primaryKeybinds, kg.secondaryKeybinds, kg.hiddenKeybinds)
 }
 
 func (kg orderedKeybinds) getVisible() []Keybind {
@@ -61,10 +61,11 @@ type KeybindMenu struct {
 type KeybindHandler = func()
 type DisableKeybind = func() bool
 type Keybind struct {
-	handler KeybindHandler
-	bind    Bind
-	display string
-	key     rune
+	handler         KeybindHandler
+	bind            Bind
+	display         string
+	key             rune
+	runAfterDefault bool
 }
 
 func NewKeybindMenu() *KeybindMenu {
@@ -73,7 +74,7 @@ func NewKeybindMenu() *KeybindMenu {
 
 func (hm *KeybindMenu) AddRuneKeybind(key rune, description string, handler KeybindHandler) *KeybindMenu {
 	display := fmt.Sprintf("([%s::b]%c[-:-:-])  %s", defaultHighlightColour, key, description)
-	hm.keybinds.runeKeybinds = append(hm.keybinds.runeKeybinds, Keybind{handler, BindRune, display, key})
+	hm.keybinds.runeKeybinds = append(hm.keybinds.runeKeybinds, Keybind{handler, BindRune, display, key, false})
 	return hm
 }
 
@@ -90,24 +91,27 @@ func formatDisplay(shortcut, function string, colour tcell.Color) string {
 
 func (hm *KeybindMenu) AddPrimaryKeybind(shortcut, function string, bind Bind, handler KeybindHandler) *KeybindMenu {
 	display := formatDisplay(shortcut, function, defaultHighlightColour)
-	hm.keybinds.primaryKeybinds = append(hm.keybinds.primaryKeybinds, Keybind{handler, bind, display, 0})
+	hm.keybinds.primaryKeybinds = append(hm.keybinds.primaryKeybinds, Keybind{handler, bind, display, 0, false})
 	return hm
 }
 
 func (hm *KeybindMenu) AddSecondaryKeybind(shortcut, function string, bind Bind, handler KeybindHandler) *KeybindMenu {
 	display := formatDisplay(shortcut, function, defaultSecondaryColour)
-	hm.keybinds.secondaryKeybinds = append(hm.keybinds.secondaryKeybinds, Keybind{handler, bind, display, 0})
+	hm.keybinds.secondaryKeybinds = append(hm.keybinds.secondaryKeybinds, Keybind{handler, bind, display, 0, false})
 	return hm
 }
 
 func (hm *KeybindMenu) AddSecondaryRuneKeybind(key rune, shortcut, function string, handler KeybindHandler) *KeybindMenu {
 	display := formatDisplay(shortcut, function, defaultSecondaryColour)
-	hm.keybinds.secondaryKeybinds = append(hm.keybinds.secondaryKeybinds, Keybind{handler, BindRune, display, key})
+	hm.keybinds.secondaryKeybinds = append(hm.keybinds.secondaryKeybinds, Keybind{handler, BindRune, display, key, false})
 	return hm
 }
 
-func (hm *KeybindMenu) AddPassthroughKeybind(bind Bind) *KeybindMenu {
-	hm.keybinds.passthroughKeybinds = append(hm.keybinds.passthroughKeybinds, Keybind{nil, bind, "", 0})
+// AddHiddenKeybind uses runAfterDefault=true which is prone to race conditions.
+// To prevent these, wrap the contents of the handler with app.QueueUpdateDraw.
+// Tip: run your app with `go run -race . 2> race.log` to check for races.
+func (hm *KeybindMenu) AddHiddenKeybind(bind Bind, handler KeybindHandler) *KeybindMenu {
+	hm.keybinds.hiddenKeybinds = append(hm.keybinds.hiddenKeybinds, Keybind{handler, bind, "", 0, true})
 	return hm
 }
 
@@ -153,7 +157,12 @@ func (hm *KeybindMenu) InputCapture() func(event *tcell.EventKey) *tcell.EventKe
 				if keybind.handler == nil {
 					return event
 				}
-				keybind.handler()
+				if keybind.runAfterDefault {
+					go keybind.handler()
+					return event
+				} else {
+					keybind.handler()
+				}
 				hasTriggered = true
 				break
 			}

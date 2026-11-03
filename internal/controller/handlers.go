@@ -26,13 +26,15 @@ func newInputKeybindMenu(c *Controller, mode config.InputMode, opts menuOptions)
 		menu.AddSecondaryKeybind("CTRL+J", "new line", tviewcomponents.BindCtrlJ, c.commandLine.NewLine)
 		fallthrough
 	case config.NameInput:
-		menu.AddPassthroughKeybind(tviewcomponents.BindPrintable).
-			AddSecondaryKeybind("CTRL+U", "clear line", tviewcomponents.BindCtrlU, c.commandLine.ClearLine)
+		menu.AddHiddenKeybind(tviewcomponents.BindPrintable, nil).
+			AddSecondaryKeybind("CTRL+U", "clear line", tviewcomponents.BindCtrlU, c.commandLine.ClearLine).
+			AddHiddenKeybind(tviewcomponents.BindBackspace, nil)
 	case config.TaskIDInput:
-		menu.AddPassthroughKeybind(tviewcomponents.BindNumber)
-	}
-	if mode == config.NameInput || mode == config.DescriptionInput || mode == config.TaskIDInput {
-		menu.AddPassthroughKeybind(tviewcomponents.BindBackspace)
+		handler := func() {
+			c.queueUpdateDraw(func() { c.displayPanel.SetTableInputFilter(c.commandLine.GetInput()) })
+		}
+		menu.AddHiddenKeybind(tviewcomponents.BindNumber, handler)
+		menu.AddHiddenKeybind(tviewcomponents.BindBackspace, handler)
 	}
 
 	if opts.onEnter != nil {

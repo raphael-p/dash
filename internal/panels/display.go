@@ -202,3 +202,12 @@ func (dp *DisplayPanel) ScrollTask(direction components.ScrollDirection) error {
 	}
 	return nil
 }
+
+func (dp *DisplayPanel) SetTableInputFilter(idInput string) error {
+	table, ok := dp.frame.GetPrimitive().(*components.Table)
+	if !ok {
+		return errors.New("task list is not available")
+	}
+	table.SetIDInput(idInput)
+	return nil
+}
